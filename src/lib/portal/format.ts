@@ -99,3 +99,14 @@ export function planSummary(plan: { type: string; amount_cents: number | null; b
   if (plan.type === 'session_pack') return `${amount} for ${plan.sessions_included ?? '?'} sessions`
   return `${amount} per session`
 }
+
+/** A lab flag in words. A flag is never shown as colour alone. */
+export const FLAG_LABEL: Record<string, string> = { above: 'Above range', below: 'Below range', in_range: 'In range' }
+
+export function rangeText(low: number | null, high: number | null, unit?: string | null) {
+  const u = unit ? ` ${unit}` : ''
+  if (low !== null && high !== null) return `${num(low)} to ${num(high)}${u}`
+  if (low !== null) return `${num(low)}${u} or above`
+  if (high !== null) return `${num(high)}${u} or below`
+  return 'No reference range'
+}
