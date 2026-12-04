@@ -7,7 +7,6 @@ import { finishIfNothingDue, STEPS } from '@/lib/portal/onboarding'
 import { beginOnboarding, signAgreement, startPlanPayment, submitIntake } from '@/lib/portal/actions/client'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { stripeConfigured } from '@/lib/stripe/server'
-import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { ActionForm, Submit } from '@/components/portal/forms'
 import { Shell } from '@/components/portal/Shell'
@@ -63,9 +62,9 @@ export default async function OnboardingPage({ searchParams }: { searchParams: {
             <p className="bl-lead">This is your private portal. Your plan, your labs, your weekly check-in and your billing live here, shared only with your coach{client.coach_name ? `, ${client.coach_name}` : ''}.</p>
             <p className="blp-text">Getting set up takes a few minutes: a short set of questions, the client agreement, and payment. You can stop at any point and pick up where you left off.</p>
             <form action={beginOnboarding}>
-              <Button type="submit" size="lg">
+              <Submit size="lg" pending="Opening">
                 Begin
-              </Button>
+              </Submit>
             </form>
           </div>
         )}

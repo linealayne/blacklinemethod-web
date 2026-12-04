@@ -5,6 +5,7 @@ import { requireStaff } from '@/lib/portal/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cancelPlanSubscription, changeSubscriptionPrice, resetPendingPlan, voidPendingPayment } from '@/lib/portal/billing'
 import { emails, sendPortalEmail } from '@/lib/portal/email'
+import { later } from '@/lib/portal/later'
 import { UUID, centsOrNull, fail, intOrNull, str } from '@/lib/portal/form'
 import { money } from '@/lib/portal/format'
 import { BillingError } from '@/lib/stripe/server'
@@ -49,7 +50,8 @@ export async function requestPayment(_: FormState, data: FormData): Promise<Form
   const { error } = await admin.from('payments').insert({ client_id: client.id, coach_id: client.coach_id, plan_id: plan.id, kind: 'one_time', description, amount_cents: amount, currency: plan.currency, status: 'pending' })
   if (error) return fail(error)
 
-  if (client.email) await sendPortalEmail(client.email, ...emails.paymentRequested(client.full_name.split(/\s+/)[0]))
+  const { email, full_name } = client
+  if (email) later(() => sendPortalEmail(email, ...emails.paymentRequested(full_name.split(/\s+/)[0])))
   refresh()
   return { ok: `Requested ${money(amount, plan.currency)}. The client pays it from their Billing page.` }
 }

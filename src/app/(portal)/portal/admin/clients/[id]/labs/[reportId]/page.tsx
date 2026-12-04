@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { fileHref, logView } from '@/lib/portal/audit'
 import { UUID } from '@/lib/portal/form'
 import { day, FLAG_LABEL, num, rangeText } from '@/lib/portal/format'
@@ -11,9 +11,10 @@ import { Uploader } from '@/components/portal/Uploader'
 import { Empty, Panel, Status, TextAreaField, TextField, TextLink } from '@/components/portal/ui'
 
 export default async function LabReportPage({ params }: { params: { id: string; reportId: string } }) {
-  const { supabase } = await requireStaff()
+  const supabase = getDb()
   if (!UUID.test(params.reportId)) notFound()
-  const [{ data: report }, { data: catalog }] = await Promise.all([
+  const [, { data: report }, { data: catalog }] = await Promise.all([
+    requireStaff(),
     supabase.from('lab_reports').select('*, lab_markers(*)').eq('id', params.reportId).eq('client_id', params.id).maybeSingle(),
     supabase.from('marker_catalog').select('id, name, unit, reference_low, reference_high, category').eq('active', true).order('position'),
   ])
@@ -113,7 +114,7 @@ export default async function LabReportPage({ params }: { params: { id: string; 
           <form action={deleteLabReport} className="space-y-4">
             <input type="hidden" name="report_id" value={report.id} />
             <p className="blp-dim">Deletes this report, its markers and its file.</p>
-            <ConfirmSubmit confirm="Press again to delete">Delete report</ConfirmSubmit>
+            <ConfirmSubmit confirm="Press again to delete" pending="Deleting">Delete report</ConfirmSubmit>
           </form>
         </Panel>
       </div>

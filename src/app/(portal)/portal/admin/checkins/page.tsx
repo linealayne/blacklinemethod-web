@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { coachList, pickCoach } from '@/lib/portal/admin-data'
 import { day, moment } from '@/lib/portal/format'
 import { CoachFilter } from '@/components/portal/CoachFilter'
@@ -9,9 +9,11 @@ import { Empty, Page, Panel, Status } from '@/components/portal/ui'
 export const metadata: Metadata = { title: 'Check-ins' }
 
 export default async function CheckinQueue({ searchParams }: { searchParams: { coach?: string } }) {
-  const { supabase, isOwner } = await requireStaff()
-  const coaches = await coachList(supabase)
-  const coach = pickCoach(isOwner, coaches, searchParams.coach)
+  const supabase = getDb()
+  const people = Promise.all([requireStaff(), coachList(supabase)])
+  // Only the owner's filter has to wait for who is asking; every other query
+  // below goes out beside that check, and row level security limits it.
+  const coach = searchParams.coach ? await people.then(([staff, list]) => pickCoach(staff.isOwner, list, searchParams.coach)) : null
 
   let waitingQ = supabase.from('checkins').select('id, client_id, week_start, submitted_at, clients!inner(full_name, coach_id)').is('reviewed_at', null).order('submitted_at')
   let recentQ = supabase
@@ -24,7 +26,7 @@ export default async function CheckinQueue({ searchParams }: { searchParams: { c
     waitingQ = waitingQ.eq('clients.coach_id', coach)
     recentQ = recentQ.eq('clients.coach_id', coach)
   }
-  const [{ data: waiting }, { data: recent }] = await Promise.all([waitingQ, recentQ])
+  const [[{ isOwner }, coaches], { data: waiting }, { data: recent }] = await Promise.all([people, waitingQ, recentQ])
 
   return (
     <Page label="Review queue" title="Check-ins." actions={isOwner ? <CoachFilter base="/portal/admin/checkins" coaches={coaches} current={coach} /> : undefined}>

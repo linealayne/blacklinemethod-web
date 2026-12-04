@@ -1,10 +1,11 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { coachList, pickCoach } from '@/lib/portal/admin-data'
 import { planSummary, STATUS_LABEL } from '@/lib/portal/format'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FilterForm } from '@/components/portal/FilterForm'
 import { CoachFilter } from '@/components/portal/CoachFilter'
 import { ClientStatus, Empty, Page, Panel } from '@/components/portal/ui'
 
@@ -13,9 +14,11 @@ export const metadata: Metadata = { title: 'Clients' }
 const STATUSES = ['lead', 'onboarding', 'active', 'paused', 'ended']
 
 export default async function ClientsPage({ searchParams }: { searchParams: { q?: string; status?: string; coach?: string } }) {
-  const { supabase, isOwner } = await requireStaff()
-  const coaches = await coachList(supabase)
-  const coach = pickCoach(isOwner, coaches, searchParams.coach)
+  const supabase = getDb()
+  const people = Promise.all([requireStaff(), coachList(supabase)])
+  // Only the owner's filter has to wait for who is asking; every other query
+  // below goes out beside that check, and row level security limits it.
+  const coach = searchParams.coach ? await people.then(([staff, list]) => pickCoach(staff.isOwner, list, searchParams.coach)) : null
   const status = STATUSES.includes(searchParams.status ?? '') ? searchParams.status! : ''
   // Characters with meaning in a filter expression are dropped from the search.
   const q = (searchParams.q ?? '').replace(/[%,()*\\"']/g, ' ').trim().slice(0, 80)
@@ -27,7 +30,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
   if (status) query = query.eq('status', status)
   if (coach) query = query.eq('coach_id', coach)
   if (q) query = query.or(`full_name.ilike.%${q}%,email.ilike.%${q}%`)
-  const { data: clients } = await query
+  const [[{ isOwner }, coaches], { data: clients }] = await Promise.all([people, query])
 
   const coachName = (id: string | null) => coaches.find((c) => c.id === id)?.display_name ?? 'Unassigned'
   const exportQuery = new URLSearchParams()
@@ -50,7 +53,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
         </>
       }
     >
-      <form method="get" className="grid items-end gap-x-6 gap-y-4 sm:grid-cols-[minmax(0,1fr)_14rem_auto]">
+      <FilterForm action="/portal/admin/clients" className="grid items-end gap-x-6 gap-y-4 sm:grid-cols-[minmax(0,1fr)_14rem_auto]">
         {coach && <input type="hidden" name="coach" value={coach} />}
         <div>
           <label htmlFor="q" className="bl-label mb-1 block">
@@ -74,7 +77,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: { q?
         <Button type="submit" variant="ghost">
           Apply
         </Button>
-      </form>
+      </FilterForm>
 
       {isOwner && <CoachFilter base="/portal/admin/clients" coaches={coaches} current={coach} params={{ q, status }} />}
 

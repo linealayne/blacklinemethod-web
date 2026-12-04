@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { num, rangeText } from '@/lib/portal/format'
 import { deleteCatalogMarker, saveCatalogMarker } from '@/lib/portal/actions/settings'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
@@ -25,8 +25,7 @@ function MarkerFields({ marker }: { marker?: Marker }) {
 }
 
 export default async function MarkerCatalog() {
-  const { supabase } = await requireStaff()
-  const { data } = await supabase.from('marker_catalog').select('*').order('category').order('position').order('name')
+  const [, { data }] = await Promise.all([requireStaff(), getDb().from('marker_catalog').select('*').order('category').order('position').order('name')])
   const markers = data ?? []
   const groups = Array.from(new Set(markers.map((m) => m.category ?? 'Other')))
 

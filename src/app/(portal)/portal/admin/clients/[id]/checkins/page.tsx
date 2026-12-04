@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { fileHref, logView } from '@/lib/portal/audit'
 import { day, moment } from '@/lib/portal/format'
 import { reviewCheckin } from '@/lib/portal/actions/records'
@@ -7,9 +7,11 @@ import { CheckinValues } from '@/components/portal/CheckinValues'
 import { CheckField, Empty, Panel, Status, TextAreaField, TextLink } from '@/components/portal/ui'
 
 export default async function ClientCheckins({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
-  const { data: checkins } = await supabase.from('checkins').select('*').eq('client_id', params.id).order('week_start', { ascending: false }).limit(52)
-  await logView(supabase, 'checkin', params.id)
+  const supabase = getDb()
+  // The view is recorded once the viewer is known to be an admin, beside the read.
+  const viewed = requireStaff().then(() => logView(supabase, 'checkin', params.id))
+  const reading = supabase.from('checkins').select('*').eq('client_id', params.id).order('week_start', { ascending: false }).limit(52)
+  const [{ data: checkins }] = await Promise.all([reading, viewed])
 
   if (!checkins?.length) {
     return (

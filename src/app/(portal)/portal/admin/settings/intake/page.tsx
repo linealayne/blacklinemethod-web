@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { deleteIntakeQuestion, saveIntakeQuestion } from '@/lib/portal/actions/settings'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
 import { CheckField, Empty, Panel, SelectField, Status, TextAreaField, TextField } from '@/components/portal/ui'
@@ -37,8 +37,7 @@ function QuestionFields({ question }: { question?: Question }) {
 }
 
 export default async function IntakeSettings() {
-  const { supabase } = await requireStaff()
-  const { data } = await supabase.from('intake_questions').select('*').order('position').order('created_at')
+  const [, { data }] = await Promise.all([requireStaff(), getDb().from('intake_questions').select('*').order('position').order('created_at')])
   const questions = data ?? []
 
   return (

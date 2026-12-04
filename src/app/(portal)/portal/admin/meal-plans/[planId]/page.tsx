@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { UUID } from '@/lib/portal/form'
 import { createMealPlan, deleteMealPlan } from '@/lib/portal/actions/meals'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
@@ -10,9 +10,10 @@ import { Page, Panel, SelectField } from '@/components/portal/ui'
 export const metadata: Metadata = { title: 'Meal plan template' }
 
 export default async function MealPlanTemplate({ params }: { params: { planId: string } }) {
-  const { supabase } = await requireStaff()
+  const supabase = getDb()
   if (!UUID.test(params.planId)) notFound()
-  const [{ data: plan }, { data: clients }] = await Promise.all([
+  const [, { data: plan }, { data: clients }] = await Promise.all([
+    requireStaff(),
     supabase.from('meal_plans').select('*').eq('id', params.planId).eq('is_template', true).maybeSingle(),
     supabase.from('clients').select('id, full_name').neq('status', 'ended').order('full_name'),
   ])
@@ -42,7 +43,7 @@ export default async function MealPlanTemplate({ params }: { params: { planId: s
           <form action={deleteMealPlan} className="space-y-4">
             <input type="hidden" name="plan_id" value={plan.id} />
             <p className="blp-dim">Deleting a template does not touch plans already copied to clients.</p>
-            <ConfirmSubmit confirm="Press again to delete">Delete template</ConfirmSubmit>
+            <ConfirmSubmit confirm="Press again to delete" pending="Deleting">Delete template</ConfirmSubmit>
           </form>
         </Panel>
       </div>

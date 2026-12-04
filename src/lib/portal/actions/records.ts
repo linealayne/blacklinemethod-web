@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireStaff } from '@/lib/portal/auth'
 import { emails, sendPortalEmail } from '@/lib/portal/email'
+import { later } from '@/lib/portal/later'
 import { UUID, bool, dateOrNull, fail, intOrNull, numOrNull, str, strOrNull } from '@/lib/portal/form'
 import type { FormState } from '@/components/portal/forms'
 
@@ -100,21 +101,21 @@ export async function addLabMarker(_: FormState, data: FormData): Promise<FormSt
   // A catalog marker brings its name, unit and default range. Anything
   // typed on the form (from the printed report) overrides the default.
   let catalogRef: string | null = null
-  if (UUID.test(catalogId)) {
-    const { data: entry } = await supabase.from('marker_catalog').select('*').eq('id', catalogId).maybeSingle()
-    if (entry) {
-      catalogRef = entry.id
-      name = name || entry.name
-      unit = unit ?? entry.unit
-      if (low === null && high === null) {
-        low = entry.reference_low
-        high = entry.reference_high
-      }
+  const [{ data: entry }, { count }] = await Promise.all([
+    UUID.test(catalogId) ? supabase.from('marker_catalog').select('*').eq('id', catalogId).maybeSingle() : Promise.resolve({ data: null }),
+    supabase.from('lab_markers').select('id', { count: 'exact', head: true }).eq('report_id', reportId),
+  ])
+  if (entry) {
+    catalogRef = entry.id
+    name = name || entry.name
+    unit = unit ?? entry.unit
+    if (low === null && high === null) {
+      low = entry.reference_low
+      high = entry.reference_high
     }
   }
   if (!name) return { error: 'Choose a marker or type its name.' }
 
-  const { count } = await supabase.from('lab_markers').select('id', { count: 'exact', head: true }).eq('report_id', reportId)
   const { error } = await supabase.from('lab_markers').insert({
     report_id: reportId,
     // set by the database from the report; sent only to satisfy the type
@@ -233,7 +234,7 @@ export async function reviewCheckin(_: FormState, data: FormData): Promise<FormS
   const reply = strOrNull(data, 'coach_reply')
   const markReviewed = bool(data, 'reviewed')
 
-  const { data: before } = await supabase.from('checkins').select('client_id, coach_reply, reviewed_at').eq('id', id).maybeSingle()
+  const { data: before } = await supabase.from('checkins').select('client_id, coach_reply, reviewed_at, clients!inner(full_name, email, profile_id)').eq('id', id).maybeSingle()
   if (!before) return { error: 'Check-in not found.' }
 
   const { error } = await supabase
@@ -244,11 +245,8 @@ export async function reviewCheckin(_: FormState, data: FormData): Promise<FormS
 
   // Tell the client a reply is waiting. Never what it says.
   if (reply && reply !== before.coach_reply) {
-    const { data: client } = await supabase.from('clients').select('full_name, email, profile_id').eq('id', before.client_id).maybeSingle()
-    if (client?.email && client.profile_id) {
-      const [subject, message] = emails.coachReplied(client.full_name.split(/\s+/)[0])
-      await sendPortalEmail(client.email, subject, message)
-    }
+    const { email, full_name, profile_id } = before.clients
+    if (email && profile_id) later(() => sendPortalEmail(email, ...emails.coachReplied(full_name.split(/\s+/)[0])))
   }
   refresh()
   return { ok: markReviewed ? 'Saved and marked reviewed.' : 'Saved.' }

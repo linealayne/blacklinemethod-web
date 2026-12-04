@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFormState, useFormStatus } from 'react-dom'
 import { Button, type ButtonProps } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -18,6 +18,7 @@ export function ActionForm({
   className,
   resetOnOk = false,
   messageClassName,
+  onSend,
 }: {
   action: FormAction
   children: React.ReactNode
@@ -25,6 +26,8 @@ export function ActionForm({
   /** clear the fields after a successful save (for "add another" forms) */
   resetOnOk?: boolean
   messageClassName?: string
+  /** called as the form is sent, for showing the result before the server confirms it */
+  onSend?: (data: FormData) => void
 }) {
   const [state, formAction] = useFormState(action, {})
   const ref = useRef<HTMLFormElement>(null)
@@ -34,7 +37,19 @@ export function ActionForm({
   }, [state, resetOnOk])
 
   return (
-    <form ref={ref} action={formAction} className={className} noValidate={false}>
+    <form
+      ref={ref}
+      action={
+        onSend
+          ? (data: FormData) => {
+              onSend(data)
+              formAction(data)
+            }
+          : formAction
+      }
+      className={className}
+      noValidate={false}
+    >
       {children}
       <p className={cn('blp-help', messageClassName)} data-tone={state.error ? 'error' : undefined} role={state.error ? 'alert' : 'status'} aria-live="polite">
         {state.error ?? state.ok ?? ' '}
@@ -65,30 +80,32 @@ export function Submit({ children, pending = 'Working', ...props }: ButtonProps 
 }
 
 /** A small action that needs a second click to confirm (remove, cancel). */
-export function ConfirmSubmit({ children, confirm, ...props }: ButtonProps & { confirm: string }) {
+export function ConfirmSubmit({ children, confirm, pending = 'Removing', ...props }: ButtonProps & { confirm: string; pending?: string }) {
   const status = useFormStatus()
-  const armed = useRef(false)
-  const ref = useRef<HTMLButtonElement>(null)
+  const [armed, setArmed] = useState(false)
+
+  useEffect(() => {
+    if (!armed) return
+    const timer = window.setTimeout(() => setArmed(false), 4000)
+    return () => window.clearTimeout(timer)
+  }, [armed])
+
   return (
     <Button
-      ref={ref}
       type="submit"
       variant="ghost"
       size="sm"
-      disabled={status.pending}
-      onClick={(event) => {
-        if (armed.current) return
-        event.preventDefault()
-        armed.current = true
-        if (ref.current) ref.current.textContent = confirm
-        window.setTimeout(() => {
-          armed.current = false
-          if (ref.current) ref.current.textContent = typeof children === 'string' ? children : ''
-        }, 4000)
-      }}
+      data-removes=""
       {...props}
+      aria-busy={status.pending}
+      aria-disabled={status.pending || undefined}
+      className={cn(props.className, status.pending && 'pointer-events-none opacity-60')}
+      onClick={(event) => {
+        if (status.pending || !armed) event.preventDefault()
+        if (!status.pending && !armed) setArmed(true)
+      }}
     >
-      {children}
+      {status.pending ? pending : armed ? confirm : children}
     </Button>
   )
 }

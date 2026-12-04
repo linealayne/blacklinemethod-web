@@ -186,6 +186,20 @@ First sign-in, in order, on `/portal/onboarding`: welcome, intake questions (`in
 - Refunds made in the Stripe dashboard are not synced back to the portal.
 - The installed Stripe SDK's API version is newer than most references. Read the types in `node_modules/stripe` before changing a call.
 
+### Speed (binding: keep it this fast)
+
+Every click answers at once and every page waits on as few trips to the database as possible. Measured on a production build (`portal-speed.mjs`): a click shows something in about 1ms, a page lands in about 0.2s with nothing fetched ahead and about 0.03s after a hover.
+
+- **Links inside the portal are `PortalLink`**, never `next/link`. It fetches a page when someone is about to open it (pointer, touch, focus), never because it is on screen, and it starts the pending state. Code that calls `router.push` calls `startNavigation(href)` first (see `FilterForm`).
+- **A page that writes an audit "view" while rendering must never be fetched ahead.** They are listed in `RECORDS_A_VIEW` (`PortalLink.tsx`): Labs and Check-ins, both sides. Add any new one there, or a passing pointer records a view nobody made.
+- **No `loading.tsx` under `/portal`.** It commits the response to 200 before the page knows whether it may be seen, so another coach's client stops being a 404 (tested). The skeletons are `Skeleton.tsx`, shown by `PendingArea` in `navigation.tsx`: around the page in `Shell`, and around the section in a client's record and in Settings, so their header and tabs stay put. A new page gets a shape in `SHAPES`.
+- **One sign-in check per request.** The middleware calls `getUser()` and hands the verified id to the page in a header signed with the server key and tied to the request's session cookies (`src/lib/supabase/handoff.ts`). The middleware always overwrites or deletes that header. If it does not match, the page calls `getUser()` itself. Never `getSession()`, and never read the header anywhere but `auth.ts`.
+- **Reads go out together.** `const [staff, { data }] = await Promise.all([requireStaff(), getDb().from(...)])`. Safe because row level security, not the order of calls, decides what comes back. This is for reads made with the person's own session only: writes, the audit log, and the service client still wait for the check.
+- **Every submit button shows it is working**: `Submit` or `ConfirmSubmit`, never a bare `<Button type="submit">`. Showing a result before it is saved is for notes only. Never for billing, invites, labs, or check-ins.
+- **Emails nobody waits for go through `later()`** (`src/lib/portal/later.ts`). An invite still waits, because whether it was sent is the answer.
+- The Supabase browser client loads when someone reaches for a file field (`Uploader`), not with the page.
+- Functions run in `cle1` (`vercel.json`), beside the database in us-east-2. If the database moves, move them. `staleTimes.static` in `next.config.mjs` keeps a page fetched ahead for 30 seconds at most.
+
 ### Moving a client off Trainerize
 
 1. On the client's record add their email, confirm the plan and amount, and set **First charge date** to their next Trainerize billing date.
@@ -207,6 +221,8 @@ Scripts in `.playwright-mcp/` (gitignored). They run against the real database w
 - `security-prep.mjs <base> <creds.json>`: run after the seed and before the two security scripts if the journeys were not run; gives the QA clients the records those checks need without publishing an agreement.
 - `links-test.mjs <base> <dev server log>`: invite and password links, including a stranger registering an admin's address first (needs `next dev` with the placeholder Resend key).
 - `webhook-test.mjs <creds.json> <base>`: signed synthetic Stripe events against a local server started with a fake `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+- `handoff-test.mjs <base> <creds.json>`: the sign-in handoff cannot be forged, signing out ends access at once, and hovering records no view. Run it with the two security scripts.
+- `portal-speed.mjs <base> <creds.json> <out.json> [reps] [nav|actions|all]`: times every page change and the main saves on a production build (`COLD=1` for no hover first). With `supabase-trace.cjs` preloaded into the server and `TRACE_FILE` set it counts Supabase calls and how many wait on each other. `portal-ui.mjs <base> <creds.json> <outdir>`: the skeletons, markers, saves, and removes on a slow connection at 1440 and 390. `saves-test.mjs`: saves never stick, hidden pages are 404. `upload-test.mjs`: a file uploads and opens.
 - `portal-clean.mjs` (dry run) then `portal-clean.mjs --apply`: removes every QA account, record, and file. A published QA agreement has to be removed with SQL.
 
 ## Checking work

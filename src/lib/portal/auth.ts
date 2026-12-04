@@ -1,24 +1,40 @@
 import 'server-only'
 import { cache } from 'react'
+import { cookies, headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { openUser, USER_HEADER } from '@/lib/supabase/handoff'
+
+/** One Supabase client per page render, always the signed-in person's own. */
+export const getDb = cache(() => createClient())
+
+/**
+ * The signed-in person's id, as checked by the auth server for this request.
+ * The middleware has already asked (getUser()) and passes the answer on,
+ * signed; if that does not match this request's session, ask again. Never
+ * getSession().
+ */
+async function verifiedUserId() {
+  const handed = await openUser(headers().get(USER_HEADER), cookies().getAll())
+  if (handed) return handed
+  const { data } = await getDb().auth.getUser()
+  return data.user?.id ?? null
+}
 
 /**
  * Who is signed in. Cached for the length of one request. The profile is
  * read through row level security with the person's own session.
  */
 export const getViewer = cache(async () => {
-  const supabase = createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return null
+  const supabase = getDb()
+  const userId = await verifiedUserId()
+  if (!userId) return null
   const { data: profile } = await supabase
     .from('profiles')
     .select('id, role, display_name, email, coach_id')
-    .eq('id', user.id)
+    .eq('id', userId)
     .maybeSingle()
-  return { supabase, user, profile }
+  return { supabase, userId, profile }
 })
 
 /**
@@ -36,27 +52,28 @@ export async function requireStaff() {
 }
 
 export const getMyClient = cache(async () => {
-  const supabase = createClient()
-  const { data } = await supabase.rpc('my_client')
+  const { data } = await getDb().rpc('my_client')
   return data?.[0] ?? null
 })
 
-export const getMyOnboarding = cache(async (clientId: string) => {
-  const supabase = createClient()
-  const { data } = await supabase.from('onboarding').select('*').eq('client_id', clientId).maybeSingle()
-  return data
+/** Row level security gives a client their own onboarding row and no other. */
+const getMyOnboarding = cache(async () => {
+  const { data } = await getDb().from('onboarding').select('*').limit(2)
+  return data ?? []
 })
 
-/** A client. `onboarded: false` lets the onboarding flow itself through. */
-export async function requireClient({ onboarded = true }: { onboarded?: boolean } = {}) {
-  const viewer = await getViewer()
+/**
+ * A client. `onboarded: false` lets the onboarding flow itself through.
+ * The three reads are independent under row level security, so they go out
+ * together. The answers are used only once the person is known to be a client.
+ */
+export const requireClient = async ({ onboarded = true }: { onboarded?: boolean } = {}) => {
+  const [viewer, client, rows] = await Promise.all([getViewer(), getMyClient(), getMyOnboarding()])
   if (!viewer) redirect('/portal/login')
   if (!viewer.profile) redirect('/portal/no-access')
   if (viewer.profile.role !== 'client') redirect('/portal/admin')
-  const client = await getMyClient()
   if (!client) redirect('/portal/no-access')
-  const onboarding = await getMyOnboarding(client.id)
-  const done = onboarding?.step === 'done'
-  if (onboarded && !done) redirect('/portal/onboarding')
+  const onboarding = rows.find((row) => row.client_id === client.id) ?? null
+  if (onboarded && onboarding?.step !== 'done') redirect('/portal/onboarding')
   return { ...viewer, profile: viewer.profile, client, onboarding }
 }

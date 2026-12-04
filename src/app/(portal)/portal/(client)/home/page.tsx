@@ -4,7 +4,7 @@ import { checkinDue } from '@/lib/portal/checkin-due'
 import { day, moment, num, weekStart } from '@/lib/portal/format'
 import { goalProgress } from '@/lib/portal/goals'
 import { Button } from '@/components/ui/button'
-import Link from 'next/link'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
 import { Empty, Page, Panel, Progress, Status, TextLink } from '@/components/portal/ui'
 
 export const metadata: Metadata = { title: 'Home' }

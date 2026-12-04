@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { coachList, monthlyCents, pickCoach } from '@/lib/portal/admin-data'
 import { addDays, day, moment, money, monthStartISO, today } from '@/lib/portal/format'
 import { CoachFilter } from '@/components/portal/CoachFilter'
@@ -14,9 +14,11 @@ export const metadata: Metadata = { title: 'Dashboard' }
  * coach filter only narrows what the owner may already see.
  */
 export default async function Dashboard({ searchParams }: { searchParams: { coach?: string } }) {
-  const { supabase, isOwner } = await requireStaff()
-  const coaches = await coachList(supabase)
-  const coach = pickCoach(isOwner, coaches, searchParams.coach)
+  const supabase = getDb()
+  const people = Promise.all([requireStaff(), coachList(supabase)])
+  // Only the owner's filter has to wait for who is asking; every other query
+  // below goes out beside that check, and row level security limits it.
+  const coach = searchParams.coach ? await people.then(([staff, list]) => pickCoach(staff.isOwner, list, searchParams.coach)) : null
 
   const thisMonth = monthStartISO(0)
   const lastMonth = monthStartISO(-1)
@@ -43,7 +45,7 @@ export default async function Dashboard({ searchParams }: { searchParams: { coac
     paymentsQ = paymentsQ.eq('coach_id', coach)
     checkinsQ = checkinsQ.eq('clients.coach_id', coach)
   }
-  const [{ data: clients }, { data: plans }, { data: payments }, { data: checkins }] = await Promise.all([clientsQ, plansQ, paymentsQ, checkinsQ])
+  const [[{ isOwner }, coaches], { data: clients }, { data: plans }, { data: payments }, { data: checkins }] = await Promise.all([people, clientsQ, plansQ, paymentsQ, checkinsQ])
 
   const active = (clients ?? []).filter((c) => c.status === 'active')
   const subs = (plans ?? []).filter((p) => p.type === 'monthly_subscription')

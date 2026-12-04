@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { moment } from '@/lib/portal/format'
 import { Empty, Page, Panel } from '@/components/portal/ui'
 
@@ -13,24 +13,22 @@ const PAGE = 100
 
 /** The audit log of lab and check-in access. The owner alone can read it. */
 export default async function Activity({ searchParams }: { searchParams: { page?: string } }) {
-  const { supabase, isOwner } = await requireStaff()
-  if (!isOwner) notFound()
+  const supabase = getDb()
   const page = Math.max(0, Number.parseInt(searchParams.page ?? '0', 10) || 0)
-
-  const { data: rows } = await supabase
-    .from('audit_log')
-    .select('id, at, actor_id, actor_role, action, entity, client_id')
-    .order('at', { ascending: false })
-    .range(page * PAGE, page * PAGE + PAGE)
+  // Row level security gives anyone but the owner an empty log.
+  const [{ isOwner }, { data: rows }, { data: actors }, { data: clients }] = await Promise.all([
+    requireStaff(),
+    supabase
+      .from('audit_log')
+      .select('id, at, actor_id, actor_role, action, entity, client_id')
+      .order('at', { ascending: false })
+      .range(page * PAGE, page * PAGE + PAGE),
+    supabase.from('profiles').select('id, display_name'),
+    supabase.from('clients').select('id, full_name'),
+  ])
+  if (!isOwner) notFound()
   const list = (rows ?? []).slice(0, PAGE)
   const more = (rows ?? []).length > PAGE
-
-  const actorIds = Array.from(new Set(list.map((r) => r.actor_id).filter((v): v is string => !!v)))
-  const clientIds = Array.from(new Set(list.map((r) => r.client_id).filter((v): v is string => !!v)))
-  const [{ data: actors }, { data: clients }] = await Promise.all([
-    actorIds.length ? supabase.from('profiles').select('id, display_name').in('id', actorIds) : Promise.resolve({ data: [] as { id: string; display_name: string }[] }),
-    clientIds.length ? supabase.from('clients').select('id, full_name').in('id', clientIds) : Promise.resolve({ data: [] as { id: string; full_name: string }[] }),
-  ])
   const actorName = new Map((actors ?? []).map((a) => [a.id, a.display_name]))
   const clientName = new Map((clients ?? []).map((c) => [c.id, c.full_name]))
 

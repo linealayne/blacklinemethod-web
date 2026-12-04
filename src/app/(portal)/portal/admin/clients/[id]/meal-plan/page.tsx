@@ -1,5 +1,5 @@
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { moment } from '@/lib/portal/format'
 import { addMealPlanPdf, createMealPlan } from '@/lib/portal/actions/meals'
 import { ActionForm, Submit } from '@/components/portal/forms'
@@ -7,8 +7,9 @@ import { Uploader } from '@/components/portal/Uploader'
 import { Empty, Panel, SelectField, Status, TextField } from '@/components/portal/ui'
 
 export default async function ClientMealPlans({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
-  const [{ data: plans }, { data: templates }] = await Promise.all([
+  const supabase = getDb()
+  const [, { data: plans }, { data: templates }] = await Promise.all([
+    requireStaff(),
     supabase.from('meal_plans').select('id, title, kind, status, updated_at').eq('client_id', params.id).order('updated_at', { ascending: false }),
     supabase.from('meal_plans').select('id, title').eq('is_template', true).order('title'),
   ])

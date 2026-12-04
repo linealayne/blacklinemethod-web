@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { fileHref } from '@/lib/portal/audit'
 import { moment } from '@/lib/portal/format'
 import { createDocument, deleteDocument, updateDocument } from '@/lib/portal/actions/documents'
@@ -30,8 +30,9 @@ function ClientChecks({ clients, checked, prefix }: { clients: { id: string; ful
 }
 
 export default async function DocumentsPage() {
-  const { supabase, profile } = await requireStaff()
-  const [{ data: documents }, { data: clients }] = await Promise.all([
+  const supabase = getDb()
+  const [{ profile }, { data: documents }, { data: clients }] = await Promise.all([
+    requireStaff(),
     supabase.from('documents').select('*, document_clients(client_id)').order('created_at', { ascending: false }),
     supabase.from('clients').select('id, full_name').neq('status', 'ended').order('full_name'),
   ])
@@ -95,7 +96,7 @@ export default async function DocumentsPage() {
                     </ActionForm>
                     <form action={deleteDocument} className="mt-2">
                       <input type="hidden" name="document_id" value={doc.id} />
-                      <ConfirmSubmit confirm="Press again to delete">Delete document</ConfirmSubmit>
+                      <ConfirmSubmit confirm="Press again to delete" pending="Deleting">Delete document</ConfirmSubmit>
                     </form>
                   </div>
                 </details>

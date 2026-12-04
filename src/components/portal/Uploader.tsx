@@ -1,7 +1,9 @@
 'use client'
 
 import { useId, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
+
+/** The storage client is only needed once a file is picked, so it is not in the page's first load. */
+const storageClient = () => import('@/lib/supabase/client')
 
 /**
  * Sends one file straight from the browser to a private storage bucket,
@@ -45,6 +47,7 @@ export function Uploader({
     setState({ status: 'working', message: 'Uploading' })
     const safe = file.name.normalize('NFKD').replace(/[^\w.\-]+/g, '-').replace(/-+/g, '-').slice(-80) || 'file'
     const path = `${folder}/${crypto.randomUUID()}-${safe}`
+    const { createClient } = await storageClient()
     const { error } = await createClient().storage.from(bucket).upload(path, file, { contentType: file.type || undefined, upsert: false })
     if (error) {
       setState({ status: 'error', message: 'The upload was not accepted. Check the file type and try again.' })
@@ -64,6 +67,8 @@ export function Uploader({
         type="file"
         accept={accept}
         onChange={onChange}
+        onPointerDown={() => void storageClient()}
+        onFocus={() => void storageClient()}
         disabled={state.status === 'working'}
         required={required && state.status !== 'done'}
         aria-describedby={`${id}-help`}

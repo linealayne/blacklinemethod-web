@@ -11,7 +11,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     { label: 'Check-ins', href: '/portal/admin/checkins' },
     { label: 'Meal plans', href: '/portal/admin/meal-plans' },
     { label: 'Documents', href: '/portal/admin/documents' },
-    { label: 'Settings', href: '/portal/admin/settings' },
+    { label: 'Settings', href: '/portal/admin/settings/markers', section: '/portal/admin/settings' },
   ]
   // Built on the server: a coach's page never receives this entry.
   if (isOwner) links.push({ label: 'Activity', href: '/portal/admin/activity' })

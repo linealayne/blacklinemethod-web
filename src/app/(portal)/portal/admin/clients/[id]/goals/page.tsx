@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { day, num } from '@/lib/portal/format'
 import { goalProgress } from '@/lib/portal/goals'
 import { deleteGoal, saveGoal } from '@/lib/portal/actions/records'
@@ -35,8 +35,7 @@ function GoalFields({ goal, clientId }: { goal?: Goal; clientId: string }) {
 }
 
 export default async function ClientGoals({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
-  const { data: goals } = await supabase.from('goals').select('*').eq('client_id', params.id).order('status').order('due_date', { ascending: true, nullsFirst: false })
+  const [, { data: goals }] = await Promise.all([requireStaff(), getDb().from('goals').select('*').eq('client_id', params.id).order('status').order('due_date', { ascending: true, nullsFirst: false })])
 
   return (
     <>

@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { firstCharge } from '@/lib/portal/billing'
 import { day, money, moment, planSummary, PLAN_TYPE_LABEL } from '@/lib/portal/format'
 import { savePlan } from '@/lib/portal/actions/clients'
@@ -26,8 +26,9 @@ function firstChargeText(date: string | null) {
 }
 
 export default async function ClientBilling({ params, searchParams }: { params: { id: string }; searchParams: { notice?: string } }) {
-  const { supabase } = await requireStaff()
-  const [{ data: plans }, { data: payments }] = await Promise.all([
+  const supabase = getDb()
+  const [, { data: plans }, { data: payments }] = await Promise.all([
+    requireStaff(),
     supabase.from('plans').select('*').eq('client_id', params.id).order('created_at', { ascending: false }),
     supabase.from('payments').select('id, description, amount_cents, currency, status, failure_reason, paid_at, created_at, hosted_invoice_url, receipt_url, kind').eq('client_id', params.id).order('created_at', { ascending: false }).limit(60),
   ])
@@ -133,7 +134,7 @@ export default async function ClientBilling({ params, searchParams }: { params: 
                   <Submit name="when" value="period_end" variant="ghost" size="sm" pending="Saving">
                     End at the period’s end
                   </Submit>
-                  <ConfirmSubmit name="when" value="now" confirm="Press again to end today">
+                  <ConfirmSubmit name="when" value="now" confirm="Press again to end today" pending="Ending">
                     End today
                   </ConfirmSubmit>
                 </div>
@@ -173,7 +174,7 @@ export default async function ClientBilling({ params, searchParams }: { params: 
               <ActionForm action={endPlan}>
                 <input type="hidden" name="plan_id" value={current.id} />
                 <p className="blp-dim mb-4">Ending the plan lets you set a different one. Payments already made stay on the record.</p>
-                <ConfirmSubmit confirm="Press again to end">End plan</ConfirmSubmit>
+                <ConfirmSubmit confirm="Press again to end" pending="Ending">End plan</ConfirmSubmit>
               </ActionForm>
             )}
           </Panel>
@@ -193,7 +194,7 @@ export default async function ClientBilling({ params, searchParams }: { params: 
                 </div>
                 <form action={withdrawPayment}>
                   <input type="hidden" name="payment_id" value={p.id} />
-                  <ConfirmSubmit confirm="Press again">Withdraw</ConfirmSubmit>
+                  <ConfirmSubmit confirm="Press again" pending="Withdrawing">Withdraw</ConfirmSubmit>
                 </form>
               </div>
             ))}

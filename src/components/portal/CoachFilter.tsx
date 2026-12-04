@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
 import type { Coach } from '@/lib/portal/admin-data'
 
 /**

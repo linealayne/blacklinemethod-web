@@ -14,7 +14,7 @@ export default async function SetPasswordPage() {
 
   return (
     <AuthFrame label="Client portal" title="Choose a password.">
-      <p className="blp-text mb-7">Signed in as {viewer.user.email}. You will use this password each time you sign in.</p>
+      <p className="blp-text mb-7">{viewer.profile?.email ? `Signed in as ${viewer.profile.email}. ` : ''}You will use this password each time you sign in.</p>
       <ActionForm action={setPassword}>
         <TextField label="New password" name="password" type="password" autoComplete="new-password" minLength={10} required help="At least 10 characters." />
         <TextField label="Repeat it" name="confirm" type="password" autoComplete="new-password" minLength={10} required />

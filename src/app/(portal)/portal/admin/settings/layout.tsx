@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { requireStaff } from '@/lib/portal/auth'
+import { PendingArea } from '@/components/portal/navigation'
 import { Tabs } from '@/components/portal/Tabs'
 
 export const metadata: Metadata = { title: 'Settings' }
@@ -23,7 +24,9 @@ export default async function SettingsLayout({ children }: { children: React.Rea
       <div className="mt-7">
         <Tabs tabs={tabs} label="Settings sections" />
       </div>
-      <div className="mt-8 space-y-8">{children}</div>
+      <div className="mt-8">
+        <PendingArea scope={base}>{children}</PendingArea>
+      </div>
     </div>
   )
 }

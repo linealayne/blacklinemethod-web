@@ -1,15 +1,28 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import Link from 'next/link'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
 import { usePathname } from 'next/navigation'
+import { useFormStatus } from 'react-dom'
 import { Menu, X } from 'lucide-react'
+import { usePendingPath } from './navigation'
 
 export interface NavLink {
   label: string
   href: string
   /** current only on an exact match (the section's index page) */
   exact?: boolean
+  /** the section it stands for, when the link opens a page inside it */
+  section?: string
+}
+
+function SignOut({ className }: { className: string }) {
+  const { pending } = useFormStatus()
+  return (
+    <button type="submit" aria-disabled={pending || undefined} aria-busy={pending} className={`bl-label min-h-[44px] whitespace-nowrap ${className}`}>
+      {pending ? 'Signing out' : 'Sign out'}
+    </button>
+  )
 }
 
 /**
@@ -21,7 +34,14 @@ export interface NavLink {
 export function PortalNav({ links, badge, name, signOut }: { links: NavLink[]; badge?: string; name: string; signOut: () => Promise<void> }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-  const isCurrent = (link: NavLink) => (link.exact ? pathname === link.href : pathname === link.href || pathname.startsWith(`${link.href}/`))
+  const pending = usePendingPath()
+  const on = (at: string, link: NavLink) => {
+    const base = link.section ?? link.href
+    return at === base || (!link.exact && at.startsWith(`${base}/`))
+  }
+  const isCurrent = (link: NavLink) => on(pathname, link)
+  // The marker moves on the click; aria-current waits for the page itself.
+  const isLit = (link: NavLink) => on(pending ?? pathname, link)
 
   const close = useCallback(() => setOpen(false), [])
 
@@ -46,6 +66,7 @@ export function PortalNav({ links, badge, name, signOut }: { links: NavLink[]; b
         <nav className="flex items-center gap-7" aria-label="Portal">
           {links.map((link) => {
             const current = isCurrent(link)
+            const lit = isLit(link)
             return (
               <Link
                 key={link.href}
@@ -54,14 +75,14 @@ export function PortalNav({ links, badge, name, signOut }: { links: NavLink[]; b
                 className={[
                   'group relative inline-flex items-center gap-2 whitespace-nowrap py-3',
                   'font-sans text-[10.5px] font-medium uppercase tracking-[0.2em] transition-colors duration-600',
-                  current ? 'text-offwhite' : 'text-label hover:text-offwhite',
+                  lit ? 'text-offwhite' : 'text-label hover:text-offwhite',
                 ].join(' ')}
               >
                 <span
                   aria-hidden="true"
                   className={[
                     'h-[4px] w-[4px] rounded-full bg-teal shadow-[0_0_8px_1px_rgb(var(--bl-teal-rgb)/0.7)] transition-[opacity,transform] duration-600 ease-lux',
-                    current ? 'scale-100 opacity-100' : 'scale-0 opacity-0',
+                    lit ? 'scale-100 opacity-100' : 'scale-0 opacity-0',
                   ].join(' ')}
                 />
                 <span className="bl-underline pb-1">{link.label}</span>
@@ -73,9 +94,7 @@ export function PortalNav({ links, badge, name, signOut }: { links: NavLink[]; b
           {badge && <span className="bl-label border border-hairline px-2.5 py-1.5 text-tan">{badge}</span>}
           <span className="blp-dim max-w-[10rem] truncate">{name}</span>
           <form action={signOut}>
-            <button type="submit" className="bl-label min-h-[44px] transition-colors duration-600 hover:text-offwhite">
-              Sign out
-            </button>
+            <SignOut className="transition-colors duration-600 hover:text-offwhite" />
           </form>
         </div>
       </div>
@@ -122,9 +141,7 @@ export function PortalNav({ links, badge, name, signOut }: { links: NavLink[]; b
         <div className="bl-wrap flex flex-none items-center justify-between gap-4 border-t border-hairline py-5">
           <span className="blp-dim min-w-0 truncate">{name}</span>
           <form action={signOut}>
-            <button type="submit" className="bl-label min-h-[44px] text-offwhite">
-              Sign out
-            </button>
+            <SignOut className="text-offwhite" />
           </form>
         </div>
       </div>

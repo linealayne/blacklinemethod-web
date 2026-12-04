@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { planSummary } from '@/lib/portal/format'
 import { deletePlanTemplate, savePlanTemplate } from '@/lib/portal/actions/settings'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
@@ -30,8 +30,7 @@ function TemplateFields({ template }: { template?: Template }) {
 }
 
 export default async function PlanTemplates() {
-  const { supabase } = await requireStaff()
-  const { data } = await supabase.from('plan_templates').select('*').order('name')
+  const [, { data }] = await Promise.all([requireStaff(), getDb().from('plan_templates').select('*').order('name')])
   const templates = data ?? []
 
   return (

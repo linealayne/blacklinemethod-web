@@ -1,4 +1,4 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { deleteProtocolItem, saveProtocolItem } from '@/lib/portal/actions/records'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
 import { CheckField, Empty, Panel, Status, TextAreaField, TextField } from '@/components/portal/ui'
@@ -68,8 +68,7 @@ function Section({ kind, title, items, clientId }: { kind: 'supplement' | 'lifes
 }
 
 export default async function ClientProtocol({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
-  const { data } = await supabase.from('protocols').select('*').eq('client_id', params.id).order('position').order('created_at')
+  const [, { data }] = await Promise.all([requireStaff(), getDb().from('protocols').select('*').eq('client_id', params.id).order('position').order('created_at')])
   const items = data ?? []
   return (
     <>

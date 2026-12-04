@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL, supabaseConfigured } from '@/lib/supabase/env'
+import { sealUser, USER_HEADER } from '@/lib/supabase/handoff'
 
 /**
  * Runs for /portal only, so the public site stays static and untouched.
@@ -54,7 +55,18 @@ export async function middleware(request: NextRequest) {
   if (!user && !open) return redirectTo('/portal/login')
   if (user && (pathname === '/portal/login' || pathname === '/portal/forgot')) return redirectTo('/portal')
 
-  return harden(response)
+  // Hand the answer to the page, so it is asked for once per request. The
+  // header is always set or removed here: one sent by a browser never passes.
+  const headers = new Headers(request.headers)
+  const sealed = user ? await sealUser(user.id, request.cookies.getAll()) : null
+  if (sealed) headers.set(USER_HEADER, sealed)
+  else headers.delete(USER_HEADER)
+  const onward = NextResponse.next({ request: { headers } })
+  response.headers.forEach((value, name) => {
+    if (!name.startsWith('x-middleware-') && name !== 'set-cookie') onward.headers.set(name, value)
+  })
+  response.cookies.getAll().forEach((cookie) => onward.cookies.set(cookie))
+  return harden(onward)
 }
 
 export const config = {

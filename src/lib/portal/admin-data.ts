@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/lib/supabase/database.types'
 import { UUID } from './form'
@@ -15,10 +16,10 @@ export interface Coach {
  * the owner and only themselves to a coach, so a coach's list has one entry
  * and no filter is ever drawn for them.
  */
-export async function coachList(supabase: DB): Promise<Coach[]> {
+export const coachList = cache(async (supabase: DB): Promise<Coach[]> => {
   const { data } = await supabase.from('profiles').select('id, display_name, role').in('role', ['owner', 'coach']).order('role', { ascending: false }).order('display_name')
   return (data ?? []).map(({ id, display_name }) => ({ id, display_name }))
-}
+})
 
 /** The owner's coach filter: a coach id from the query string, or null for all. */
 export function pickCoach(isOwner: boolean, coaches: Coach[], raw: string | undefined) {

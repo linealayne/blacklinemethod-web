@@ -1,3 +1,4 @@
+import { Submit } from '@/components/portal/forms'
 import type { Metadata } from 'next'
 import { AuthFrame } from '@/components/portal/Shell'
 import { Button } from '@/components/ui/button'
@@ -31,9 +32,9 @@ export default function ConfirmPage({ searchParams }: { searchParams: { token_ha
       <form action={confirmLink}>
         <input type="hidden" name="token_hash" value={tokenHash} />
         <input type="hidden" name="type" value={type} />
-        <Button type="submit" className="w-full">
+        <Submit className="w-full" pending="Opening">
           Continue
-        </Button>
+        </Submit>
       </form>
     </AuthFrame>
   )

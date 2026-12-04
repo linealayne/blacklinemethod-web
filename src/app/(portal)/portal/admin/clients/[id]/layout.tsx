@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { UUID } from '@/lib/portal/form'
+import { PendingArea } from '@/components/portal/navigation'
 import { Tabs } from '@/components/portal/Tabs'
 import { ClientStatus } from '@/components/portal/ui'
 
@@ -11,9 +12,8 @@ import { ClientStatus } from '@/components/portal/ui'
  * is a 404, whatever id is typed into the address bar.
  */
 export default async function ClientLayout({ children, params }: { children: React.ReactNode; params: { id: string } }) {
-  const { supabase } = await requireStaff()
   if (!UUID.test(params.id)) notFound()
-  const { data: client } = await supabase.from('clients').select('id, full_name, status, email').eq('id', params.id).maybeSingle()
+  const [, { data: client }] = await Promise.all([requireStaff(), getDb().from('clients').select('id, full_name, status, email').eq('id', params.id).maybeSingle()])
   if (!client) notFound()
 
   const base = `/portal/admin/clients/${client.id}`
@@ -45,7 +45,9 @@ export default async function ClientLayout({ children, params }: { children: Rea
       <div className="mt-7">
         <Tabs tabs={tabs} label={`${client.full_name}, sections`} />
       </div>
-      <div className="mt-8 space-y-8">{children}</div>
+      <div className="mt-8">
+        <PendingArea scope={base}>{children}</PendingArea>
+      </div>
     </div>
   )
 }

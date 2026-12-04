@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
 import Image from 'next/image'
 import { cn } from '@/lib/utils'
 import { Label } from '@/components/ui/label'

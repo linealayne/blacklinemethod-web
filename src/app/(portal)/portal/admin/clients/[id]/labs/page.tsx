@@ -1,5 +1,5 @@
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { logView } from '@/lib/portal/audit'
 import { day, today } from '@/lib/portal/format'
 import { createLabReport } from '@/lib/portal/actions/records'
@@ -9,13 +9,15 @@ import { Uploader } from '@/components/portal/Uploader'
 import { Empty, Panel, Status, TextField } from '@/components/portal/ui'
 
 export default async function ClientLabs({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
-  const { data: reports } = await supabase
+  const supabase = getDb()
+  // The view is recorded once the viewer is known to be an admin, beside the read.
+  const viewed = requireStaff().then(() => logView(supabase, 'lab_report', params.id))
+  const reading = supabase
     .from('lab_reports')
     .select('id, report_date, lab_name, file_path, lab_markers(marker, value, unit, reference_low, reference_high, flag, coach_note)')
     .eq('client_id', params.id)
     .order('report_date', { ascending: false })
-  await logView(supabase, 'lab_report', params.id)
+  const [{ data: reports }] = await Promise.all([reading, viewed])
 
   const markers = (reports ?? []).flatMap((r) => r.lab_markers.map((m) => ({ ...m, value: Number(m.value), report_date: r.report_date })))
 

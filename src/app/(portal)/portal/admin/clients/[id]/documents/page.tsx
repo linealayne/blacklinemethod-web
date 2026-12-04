@@ -1,15 +1,16 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { fileHref } from '@/lib/portal/audit'
 import { setDocumentShare } from '@/lib/portal/actions/documents'
-import { Button } from '@/components/ui/button'
+import { Submit } from '@/components/portal/forms'
 import { Empty, Panel, Status, TextLink } from '@/components/portal/ui'
 
 export default async function ClientDocuments({ params }: { params: { id: string } }) {
-  const { supabase } = await requireStaff()
+  const supabase = getDb()
   // Row level security returns the documents this admin manages. An admin's
   // "all clients" document reaches this client when the admin is their
   // coach; the owner's reaches every client.
-  const [{ data: documents }, { data: client }, { data: owners }] = await Promise.all([
+  const [, { data: documents }, { data: client }, { data: owners }] = await Promise.all([
+    requireStaff(),
     supabase.from('documents').select('id, title, file_path, file_name, visibility, owner_id, document_clients(client_id)').order('title'),
     supabase.from('clients').select('coach_id').eq('id', params.id).maybeSingle(),
     supabase.from('profiles').select('id').eq('role', 'owner'),
@@ -44,9 +45,9 @@ export default async function ClientDocuments({ params }: { params: { id: string
                   <input type="hidden" name="document_id" value={doc.id} />
                   <input type="hidden" name="client_id" value={params.id} />
                   <input type="hidden" name="share" value={doc.direct ? 'off' : 'on'} />
-                  <Button type="submit" variant="ghost" size="sm">
+                  <Submit variant="ghost" size="sm" pending={doc.direct ? 'Stopping' : 'Sharing'}>
                     {doc.direct ? 'Stop sharing' : 'Share'}
-                  </Button>
+                  </Submit>
                 </form>
               )}
             </div>

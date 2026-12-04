@@ -11,12 +11,12 @@ const LAB_DISCLAIMER = 'This is coaching guidance, not medical advice. Review la
 
 export default async function ClientLabs() {
   const { client, supabase } = await requireClient()
-  const { data: reports } = await supabase
+  const reading = supabase
     .from('lab_reports')
     .select('id, report_date, lab_name, file_path, coach_note, lab_markers(marker, value, unit, reference_low, reference_high, flag, coach_note)')
     .eq('client_id', client.id)
     .order('report_date', { ascending: false })
-  await logView(supabase, 'lab_report', client.id)
+  const [{ data: reports }] = await Promise.all([reading, logView(supabase, 'lab_report', client.id)])
 
   const markers = (reports ?? []).flatMap((r) => r.lab_markers.map((m) => ({ ...m, value: Number(m.value), report_date: r.report_date })))
 

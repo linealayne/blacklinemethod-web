@@ -1,6 +1,6 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { requireStaff } from '@/lib/portal/auth'
+import { PortalLink as Link } from '@/components/portal/PortalLink'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { moment } from '@/lib/portal/format'
 import { cleanContent } from '@/lib/portal/meals'
 import { createMealPlan } from '@/lib/portal/actions/meals'
@@ -10,8 +10,7 @@ import { Empty, Page, Panel, TextField } from '@/components/portal/ui'
 export const metadata: Metadata = { title: 'Meal plan templates' }
 
 export default async function MealPlanTemplates() {
-  const { supabase } = await requireStaff()
-  const { data: templates } = await supabase.from('meal_plans').select('id, title, content, updated_at').eq('is_template', true).order('title')
+  const [, { data: templates }] = await Promise.all([requireStaff(), getDb().from('meal_plans').select('id, title, content, updated_at').eq('is_template', true).order('title')])
 
   return (
     <Page label="Meal plans" title="Templates." lead="Build a plan once, then copy it to any client and adjust it there. Changing a client’s copy never changes the template.">

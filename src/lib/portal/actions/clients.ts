@@ -182,7 +182,7 @@ export async function inviteClient(_: FormState, data: FormData): Promise<FormSt
   const id = str(data, 'client_id')
   if (!UUID.test(id)) return { error: 'Client not found.' }
 
-  const { data: client } = await supabase.from('clients').select('id, full_name, email, status').eq('id', id).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id, full_name, email, status, profile_id').eq('id', id).maybeSingle()
   if (!client) return { error: 'Client not found.' }
   if (!client.email) return { error: 'Add the client’s email address first, then send the invite.' }
 
@@ -197,7 +197,7 @@ export async function inviteClient(_: FormState, data: FormData): Promise<FormSt
   if (staff) return { error: 'That email belongs to an admin account. Use a different address for the client.' }
 
   // Someone invited before already has a login: they get a fresh set-password link.
-  const link = await oneTimeLink(admin, client.email, ['invite', 'recovery'])
+  const link = await oneTimeLink(admin, client.email, client.profile_id ? ['recovery', 'invite'] : ['invite', 'recovery'])
   if (!link) return { error: 'The invite could not be created. Try again.' }
   const userId = link.user.id
 
@@ -219,13 +219,14 @@ export async function inviteClient(_: FormState, data: FormData): Promise<FormSt
     return { error: 'That email is linked to a different login. Check the address.' }
   }
 
-  await admin
-    .from('clients')
-    .update({ invited_at: new Date().toISOString(), status: client.status === 'lead' ? 'onboarding' : client.status })
-    .eq('id', id)
-
   const [subject, message] = emails.invite(client.full_name.split(/\s+/)[0] || client.full_name, confirmUrl(link.token, link.type))
-  const sent = await sendPortalEmail(client.email, subject, message)
+  const [, sent] = await Promise.all([
+    admin
+      .from('clients')
+      .update({ invited_at: new Date().toISOString(), status: client.status === 'lead' ? 'onboarding' : client.status })
+      .eq('id', id),
+    sendPortalEmail(client.email, subject, message),
+  ])
   refresh()
   if (!sent) return { error: 'The invite was created but the email could not be sent. Check the email settings and send it again.' }
   return { ok: `Invite sent to ${client.email}.` }

@@ -1,4 +1,5 @@
 import { Brand } from './ui'
+import { PendingArea } from './navigation'
 import { PortalNav, type NavLink } from './PortalNav'
 import { signOut } from '@/lib/portal/actions/auth'
 
@@ -16,7 +17,7 @@ export function Shell({ links, badge, name, home, children }: { links: NavLink[]
         </div>
       </header>
       <main id="bl-main" className="pt-[var(--bl-header)]">
-        {children}
+        <PendingArea scope="/portal">{children}</PendingArea>
       </main>
     </>
   )

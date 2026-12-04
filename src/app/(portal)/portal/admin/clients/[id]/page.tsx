@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { coachList } from '@/lib/portal/admin-data'
 import { moment, STATUS_LABEL, WEEKDAYS } from '@/lib/portal/format'
 import { deleteClientRecord, inviteClient, reassignCoach, updateClientRecord } from '@/lib/portal/actions/clients'
@@ -9,8 +9,9 @@ import { Facts, Panel, SelectField, Status, TextAreaField, TextField } from '@/c
 const STEP_LABEL: Record<string, string> = { welcome: 'Not started', intake: 'Intake questions', contract: 'Agreement', payment: 'Payment', done: 'Complete' }
 
 export default async function ClientOverview({ params }: { params: { id: string } }) {
-  const { supabase, isOwner } = await requireStaff()
-  const [{ data: client }, { data: onboarding }, coaches, { count: billed }] = await Promise.all([
+  const supabase = getDb()
+  const [{ isOwner }, { data: client }, { data: onboarding }, coaches, { count: billed }] = await Promise.all([
+    requireStaff(),
     supabase.from('clients').select('*').eq('id', params.id).maybeSingle(),
     supabase.from('onboarding').select('*').eq('client_id', params.id).maybeSingle(),
     coachList(supabase),
@@ -114,7 +115,7 @@ export default async function ClientOverview({ params }: { params: { id: string 
         <Panel title="Remove">
           <form action={deleteClientRecord} className="flex flex-wrap items-center gap-4">
             <input type="hidden" name="client_id" value={client.id} />
-            <ConfirmSubmit confirm="Press again to delete">Delete this client</ConfirmSubmit>
+            <ConfirmSubmit confirm="Press again to delete" pending="Deleting">Delete this client</ConfirmSubmit>
             <p className="blp-dim">Deletes the client and everything recorded for them. To keep the history, set the status to Ended instead.</p>
           </form>
         </Panel>

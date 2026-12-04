@@ -1,12 +1,11 @@
-import { requireStaff } from '@/lib/portal/auth'
+import { getDb, requireStaff } from '@/lib/portal/auth'
 import { moment } from '@/lib/portal/format'
 import { deleteContractDraft, saveContractDraft } from '@/lib/portal/actions/settings'
 import { ActionForm, ConfirmSubmit, Submit } from '@/components/portal/forms'
 import { Empty, Panel, Status, TextAreaField, TextField } from '@/components/portal/ui'
 
 export default async function ContractSettings() {
-  const { supabase } = await requireStaff()
-  const { data } = await supabase.from('contract_versions').select('*').order('version', { ascending: false })
+  const [, { data }] = await Promise.all([requireStaff(), getDb().from('contract_versions').select('*').order('version', { ascending: false })])
   const versions = data ?? []
   const draft = versions.find((v) => v.status === 'draft')
   const published = versions.filter((v) => v.status === 'published')
@@ -48,7 +47,7 @@ export default async function ContractSettings() {
         {draft && (
           <form action={deleteContractDraft} className="mt-2">
             <input type="hidden" name="contract_id" value={draft.id} />
-            <ConfirmSubmit confirm="Press again to discard">Discard the draft</ConfirmSubmit>
+            <ConfirmSubmit confirm="Press again to discard" pending="Discarding">Discard the draft</ConfirmSubmit>
           </form>
         )}
       </Panel>

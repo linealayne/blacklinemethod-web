@@ -15,8 +15,8 @@ const PHOTO_TYPES = 'image/jpeg,image/png,image/webp,image/heic'
 
 export default async function ClientCheckin() {
   const { client, supabase } = await requireClient()
-  const { data: checkins } = await supabase.from('checkins').select('*').eq('client_id', client.id).order('week_start', { ascending: false }).limit(26)
-  await logView(supabase, 'checkin', client.id)
+  const reading = supabase.from('checkins').select('*').eq('client_id', client.id).order('week_start', { ascending: false }).limit(26)
+  const [{ data: checkins }] = await Promise.all([reading, logView(supabase, 'checkin', client.id)])
 
   const week = weekStart()
   const current = (checkins ?? []).find((c) => c.week_start === week)

@@ -1,6 +1,6 @@
+import { Submit } from '@/components/portal/forms'
 import type { Metadata } from 'next'
 import { AuthFrame } from '@/components/portal/Shell'
-import { Button } from '@/components/ui/button'
 import { signOut } from '@/lib/portal/actions/auth'
 
 export const metadata: Metadata = { title: 'No access' }
@@ -10,9 +10,9 @@ export default function NoAccessPage() {
     <AuthFrame label="Client portal" title="No portal access.">
       <p className="blp-text mb-7">This account is not linked to a client record. If you think that is a mistake, contact your coach.</p>
       <form action={signOut}>
-        <Button type="submit" variant="ghost" className="w-full">
+        <Submit variant="ghost" className="w-full" pending="Signing out">
           Sign out
-        </Button>
+        </Submit>
       </form>
     </AuthFrame>
   )

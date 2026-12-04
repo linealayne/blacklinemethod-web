@@ -8,6 +8,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { customerPortalUrl, startPaymentCheckout, startPlanCheckout } from '@/lib/portal/billing'
 import { finishIfNothingDue } from '@/lib/portal/onboarding'
 import { emails, sendPortalEmail } from '@/lib/portal/email'
+import { later } from '@/lib/portal/later'
 import { UUID, bool, fail, intOrNull, numOrNull, str } from '@/lib/portal/form'
 import { weekStart } from '@/lib/portal/format'
 import { BillingError } from '@/lib/stripe/server'
@@ -171,10 +172,12 @@ export async function submitCheckin(_: FormState, data: FormData): Promise<FormS
 
   if (!existing) {
     // Tell this client's coach, and only them. No values go in the email.
-    const admin = createAdminClient()
-    const { data: record } = await admin.from('clients').select('coach_id').eq('id', client.id).maybeSingle()
-    const { data: coach } = record?.coach_id ? await admin.from('profiles').select('email').eq('id', record.coach_id).maybeSingle() : { data: null }
-    if (coach?.email) await sendPortalEmail(coach.email, ...emails.checkinSubmitted(client.full_name, client.id))
+    later(async () => {
+      const admin = createAdminClient()
+      const { data: record } = await admin.from('clients').select('coach_id').eq('id', client.id).maybeSingle()
+      const { data: coach } = record?.coach_id ? await admin.from('profiles').select('email').eq('id', record.coach_id).maybeSingle() : { data: null }
+      if (coach?.email) await sendPortalEmail(coach.email, ...emails.checkinSubmitted(client.full_name, client.id))
+    })
   }
   refresh()
   revalidatePath('/portal/admin', 'layout')
