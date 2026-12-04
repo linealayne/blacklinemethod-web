@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { supabaseConfigured } from '@/lib/supabase/env'
 import { confirmUrl, emails, sendPortalEmail } from '@/lib/portal/email'
+import { oneTimeLink } from '@/lib/portal/links'
 import type { FormState } from '@/components/portal/forms'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -44,26 +45,23 @@ export async function requestLink(_: FormState, data: FormData): Promise<FormSta
     return { error: 'The portal is not connected yet.' }
   }
 
-  let type: 'recovery' | 'invite' = 'recovery'
-  let link = await admin.auth.admin.generateLink({ type: 'recovery', email })
-  if (link.error || !link.data?.properties?.hashed_token) {
+  // Checked before a link is made: a new link cancels the one already sent.
+  const { data: known } = await admin.from('profiles').select('id').eq('email', email).maybeSingle()
+  if (known) {
+    const { data } = await admin.auth.admin.getUserById(known.id)
+    if (Date.now() - Number(data.user?.app_metadata?.portal_link_sent_at ?? 0) < LINK_COOLDOWN_MS) return done
+  } else {
     // No account. Only an allowlisted admin may start one from here.
     const { data: staff } = await admin.from('staff_allowlist').select('email').eq('email', email).maybeSingle()
     if (!staff) return done
-    type = 'invite'
-    link = await admin.auth.admin.generateLink({ type: 'invite', email })
-    if (link.error || !link.data?.properties?.hashed_token) return done
   }
 
-  const user = link.data.user
-  const last = Number((user?.app_metadata as Record<string, unknown> | undefined)?.portal_link_sent_at ?? 0)
-  if (Date.now() - last < LINK_COOLDOWN_MS) return done
-  if (user) {
-    await admin.auth.admin.updateUserById(user.id, { app_metadata: { ...user.app_metadata, portal_link_sent_at: Date.now() } })
-  }
+  const link = await oneTimeLink(admin, email, known ? ['recovery'] : ['recovery', 'invite'])
+  if (!link) return done
+  await admin.auth.admin.updateUserById(link.user.id, { app_metadata: { ...link.user.app_metadata, portal_link_sent_at: Date.now() } })
 
-  const url = confirmUrl(link.data.properties.hashed_token, type)
-  const [subject, message] = type === 'invite' ? emails.adminInvite(url) : emails.recovery(url)
+  const url = confirmUrl(link.token, link.type)
+  const [subject, message] = link.type === 'invite' ? emails.adminInvite(url) : emails.recovery(url)
   await sendPortalEmail(email, subject, message)
   return done
 }
@@ -99,6 +97,8 @@ export async function setPassword(_: FormState, data: FormData): Promise<FormSta
   if (error) {
     return { error: error.code === 'same_password' ? 'Choose a password you have not used here before.' : 'That password was not accepted. Try a longer one.' }
   }
+  // A new password ends every other session on the account.
+  await supabase.auth.signOut({ scope: 'others' })
   redirect('/portal')
 }
 

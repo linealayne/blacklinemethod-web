@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation'
 import { requireStaff } from '@/lib/portal/auth'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { confirmUrl, emails, sendPortalEmail } from '@/lib/portal/email'
+import { oneTimeLink } from '@/lib/portal/links'
 import { EMAIL, UUID, centsOrNull, dateOrNull, fail, intOrNull, str, strOrNull } from '@/lib/portal/form'
 import type { FormState } from '@/components/portal/forms'
 
@@ -195,16 +196,10 @@ export async function inviteClient(_: FormState, data: FormData): Promise<FormSt
   const { data: staff } = await admin.from('staff_allowlist').select('email').eq('email', client.email).maybeSingle()
   if (staff) return { error: 'That email belongs to an admin account. Use a different address for the client.' }
 
-  let type: 'invite' | 'recovery' = 'invite'
-  let link = await admin.auth.admin.generateLink({ type: 'invite', email: client.email })
-  if (link.error || !link.data?.properties?.hashed_token) {
-    // They already have a login (invited before): send a fresh set-password link instead.
-    type = 'recovery'
-    link = await admin.auth.admin.generateLink({ type: 'recovery', email: client.email })
-  }
-  const token = link.data?.properties?.hashed_token
-  const userId = link.data?.user?.id
-  if (link.error || !token || !userId) return { error: 'The invite could not be created. Try again.' }
+  // Someone invited before already has a login: they get a fresh set-password link.
+  const link = await oneTimeLink(admin, client.email, ['invite', 'recovery'])
+  if (!link) return { error: 'The invite could not be created. Try again.' }
+  const userId = link.user.id
 
   // The database trigger links the login to the client. Make sure it did.
   const { data: fresh } = await admin.from('clients').select('profile_id, coach_id').eq('id', id).single()
@@ -229,7 +224,7 @@ export async function inviteClient(_: FormState, data: FormData): Promise<FormSt
     .update({ invited_at: new Date().toISOString(), status: client.status === 'lead' ? 'onboarding' : client.status })
     .eq('id', id)
 
-  const [subject, message] = emails.invite(client.full_name.split(/\s+/)[0] || client.full_name, confirmUrl(token, type))
+  const [subject, message] = emails.invite(client.full_name.split(/\s+/)[0] || client.full_name, confirmUrl(link.token, link.type))
   const sent = await sendPortalEmail(client.email, subject, message)
   refresh()
   if (!sent) return { error: 'The invite was created but the email could not be sent. Check the email settings and send it again.' }
