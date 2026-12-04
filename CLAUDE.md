@@ -2,6 +2,8 @@
 
 Blackline Method is a live, real business: a private optimization practice in Dallas (hormones, training, nutrition, and the structure of how a client lives). This file is the operating manual for the site. PRODUCT.md holds product truth, DESIGN.md holds the visual system, style-bible.md holds the editorial rules. Read all three before touching copy or design.
 
+The repo holds two things that share one design system: the public marketing site (`src/app/(site)/`) and the private portal for coaches and clients (`src/app/(portal)/`, everything under `/portal`). Portal work must not change the marketing site's pages, copy, or design; the only link between them is "Log in" in the header. The portal's rules are in "The portal" near the end of this file. Read that section before touching anything under `/portal`, `src/lib/portal`, `src/lib/supabase`, `src/lib/stripe`, or `supabase/`.
+
 ## Do not change without Layne asking (binding)
 
 - **The gene's ripples.** The amber pulse that travels down the rungs one base pair at a time, the teal scan sweep, and the click pulse in the hero scene: their timing (`pulseRate`, `scanEvery`, `scanDuration`, `clickPulseDuration` in `helix-config.ts`), their colour (`--bl-ember-rgb`), and their shader code in `HelixScene.ts`. Layne loves these exactly as they are.
@@ -135,11 +137,75 @@ Homepage order: hero (the living sequence), a different model of care, principle
 
 ## Email
 
-The site sends one email: the consult request notification from `/api/contact` (Resend). Recipients, sender, and subject live in the route; do not change them without asking. The body is `consultRequestEmail()` in `src/lib/email.ts`: branded HTML plus a plain-text twin. Email rules: table layout, every style inline, a `bgcolor` on every cell, dark only (`color-scheme` metas so mail apps do not invert it), everything a visitor typed is HTML-escaped. The BLACKLINE wordmark (in the site's Fraunces) and the still gene are PNGs at `public/email/wordmark.png` and `public/email/gene.png`, referenced by absolute URL on blacklinemethod.com, so they must be deployed before an email that uses them is sent. Regenerate them with `.playwright-mcp/email-assets.js`. Colours are the palette tokens written out as hex (email has no CSS variables); if a token changes, change it there too.
+The marketing site sends one email: the consult request notification from `/api/contact` (Resend). (The portal sends its own; see "The portal".) Recipients, sender, and subject live in the route; do not change them without asking. The body is `consultRequestEmail()` in `src/lib/email.ts`: branded HTML plus a plain-text twin. Email rules: table layout, every style inline, a `bgcolor` on every cell, dark only (`color-scheme` metas so mail apps do not invert it), everything a visitor typed is HTML-escaped. The BLACKLINE wordmark (in the site's Fraunces) and the still gene are PNGs at `public/email/wordmark.png` and `public/email/gene.png`, referenced by absolute URL on blacklinemethod.com, so they must be deployed before an email that uses them is sent. Regenerate them with `.playwright-mcp/email-assets.js`. Colours are the palette tokens written out as hex (email has no CSS variables); if a token changes, change it there too.
 
 ## Routes that must keep working
 
-/, /philosophy, /method, /process, /insights, /insights/[slug], /contact, /api/contact (POST, Resend), sitemap.xml, robots.txt, opengraph-image. The consult form posts JSON to /api/contact; success shows "Request received.", any failure shows the inline alert.
+/, /philosophy, /method, /process, /insights, /insights/[slug], /contact, /api/contact (POST, Resend), sitemap.xml, robots.txt, opengraph-image. The consult form posts JSON to /api/contact; success shows "Request received.", any failure shows the inline alert. The portal adds /portal/** (never in the sitemap, `noindex`, not framed) and /api/stripe/webhook (POST, signature required).
+
+## The portal
+
+A private area for the two coaches and their clients, replacing Trainerize. Clients use it on their phones: build and check at 390px first.
+
+### Structure
+
+- Two root layouts: `src/app/(site)/layout.tsx` (marketing) and `src/app/(portal)/layout.tsx` (portal). `src/middleware.ts` runs for `/portal` only: it refreshes the session with `getUser()` (never `getSession()`), sends signed-out visitors to `/portal/login`, and sets `no-store`, `noindex`, and `X-Frame-Options: DENY`.
+- `/portal` redirects by role. Admin side: `/portal/admin/**` (dashboard, clients with nine tabs each, check-in queue, meal plan templates, documents, settings; owner only: `activity` and `settings/access`). Client side: `/portal/onboarding`, then the `(client)` group: `/portal/home`, `/labs`, `/plan`, `/checkin`, `/documents`, `/billing`.
+- `src/lib/supabase/` (`server.ts` the signed-in person's client, `admin.ts` the service client, `client.ts` browser client used only for direct uploads, `database.types.ts`). `src/lib/portal/` (auth, billing, formatting, email, `actions/` server actions). `src/lib/stripe/` (`server.ts`, `fulfill.ts`). `src/components/portal/` (shared UI: `ui.tsx`, `forms.tsx`, `Shell.tsx`, charts, editors).
+- Database: Supabase project `blackline`. The whole schema, row level security, storage buckets, and seed are in `supabase/migrations/`. Change the database only with a new migration file. Use `npx -y supabase` with `--remote` (no Docker, never `supabase start`, **never `supabase config push`**). `SUPABASE_DB_PASSWORD` lives only in `.env.local`. Never print keys or passwords.
+- Looks: the portal uses the same tokens, the same two typefaces, and the Cut B mark. Portal-only classes are prefixed `blp-` in `globals.css`. Rows are the same height and top-aligned, helper text never moves its neighbours, nothing scrolls sideways at 390px, every control is at least 44px tall. All the colour, type, and copy rules above apply. No scroll animation.
+
+### Roles and scoping (binding)
+
+- Three roles in the database: `owner` (Layne), `coach` (Spencer and any admin added later), `client`. The owner sees every client and all revenue, with a Coach filter. A coach sees only their own clients and their own revenue. A client sees only their own record.
+- **In the interface both the owner and coaches are called "Admin"** (badge, navigation, settings). Nothing a coach can load may reveal that other coaches, an owner role, or a coach filter exist: not a label, a count, a total, a search result, an export column, an email, or serialized page data. Owner-only UI is rendered only from server components behind `isOwner`; owner-only pages call `notFound()` for a coach. Never write the words "owner" or "coach filter" into anything a coach's browser receives.
+- **Scoping is enforced by row level security, not by the interface.** Read and write with the signed-in person's own client (`createClient()`), so the database decides what they get. The service client (`createAdminClient()`) is only for: sending invites, writing `onboarding`, and everything touching `payments`, `plans` billing fields, and Stripe. Before any service-client write, prove access by reading the row through the person's own client first. Who a client is always comes from the session (`requireClient()` / `my_client()`), never from a form field.
+- Revenue is scoped by `payments.coach_id`, stamped when the charge is created. Reassigning a client does not move past payments to the new coach.
+- Accounts are invite-only. There is no sign-up page. "Allow new users to sign up" must be off in the Supabase dashboard (Authentication, Sign In / Providers) and "Confirm email" must stay on; a sign-in with no profile is denied by every policy either way. Admins must be on `staff_allowlist` (the owner adds them in Settings, Access) and then set a password from the sign-in page. Clients are invited from their record. Every email link is our own `/portal/auth/confirm?token_hash=...` verified with `verifyOtp`; never Supabase's raw confirmation URL.
+- Private files (`lab-files`, `checkin-photos`, `documents` buckets) are opened only through `/portal/files/<bucket>/<path>`: it signs a 60 second address with the viewer's own session, so storage policies decide, and writes an audit row. Never render a storage URL into a page and never make a bucket public. Uploads go from the browser straight to storage (`Uploader`), into the client's own folder.
+- The audit log (`audit_log`) records views and changes of labs and check-ins and every private file opened. It is append-only, readable by the owner only, the actor is stamped by the database, and it never holds a health value.
+
+### Health data rules (binding)
+
+- Emails and notifications never contain health values or the content of a message: "Your coach replied to your check-in", never the reply. Same for labs, check-ins, and billing.
+- Server logs never contain names, emails, or values.
+- The client's Labs page always shows, word for word: "This is coaching guidance, not medical advice. Review lab results with your physician." Each marker is one trend chart with its reference range band (`MarkerTrends`, `MarkerChart`).
+- The marketing copy rules hold for every string the portal itself writes: no medical claims, nothing that discourages seeing a physician, no named compounds or doses in interface copy. What a coach types into a client's protocol is the coach's own record, not site copy.
+- Marker reference ranges in `marker_catalog` are starting values an admin can edit per marker; they are not lab-specific.
+
+### Onboarding
+
+First sign-in, in order, on `/portal/onboarding`: welcome, intake questions (`intake_questions`, edited in Settings), the agreement (latest published `contract_versions` row: typed full name and a checkbox; the version, time, IP, and browser are stored by the server), payment (Stripe Checkout), done. `onboarding.step` is the single source of truth: steps cannot be skipped, the client pages redirect back until it is `done`, and it resumes where the client left off. The browser cannot write `onboarding`. Published agreement versions cannot be edited or deleted; a change is a new version. If no agreement is published, clients wait at that step. A plan with nothing due up front (per-session) finishes onboarding at the signature.
+
+### Billing (Stripe)
+
+- A new Stripe account, "Blackline Method". **The old Trainerize Stripe account is never used by this code.** Env: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`. Test keys until the switch to live. No Stripe secret reaches the browser; Checkout and the Customer Portal are opened by server redirect.
+- **Prices come only from the `plans` table**, set by an admin. Never accept an amount, a price id, or a plan id's price from a client request.
+- **Store first.** A pending `payments` row is written, then Checkout opens, then the webhook flips it to paid and the plan to active. `/api/stripe/webhook` verifies the signature, records the event id in `stripe_events` first (duplicates are acknowledged and skipped), and runs `handleStripeEvent` (`src/lib/stripe/fulfill.ts`), which is idempotent and safe in any order. It listens for `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, and `customer.subscription.created`, `.updated`, `.deleted`. Returning from Checkout runs the same fulfillment (`settleReturn`), so a slow webhook does not strand a client.
+- Plan types: monthly subscription, session pack (credited once), per session (the admin requests each payment). Admin actions live on the client's Billing tab; clients get status, next charge, failed-payment notice, "Pay now", and "Manage billing" (Customer Portal: card and invoices only, no self-cancel).
+- Refunds made in the Stripe dashboard are not synced back to the portal.
+- The installed Stripe SDK's API version is newer than most references. Read the types in `node_modules/stripe` before changing a call.
+
+### Moving a client off Trainerize
+
+1. On the client's record add their email, confirm the plan and amount, and set **First charge date** to their next Trainerize billing date.
+2. Send the invite. In onboarding they add a card and nothing is charged until that date (`firstCharge()` in `billing.ts`: a billing cycle anchor without proration up to 27 days out, a trial ending on the date beyond that; the charge runs at noon Central).
+3. When their plan shows Active in the portal, cancel their Trainerize subscription before that date so they are never charged twice.
+4. Trainerize is closed only after every client has moved.
+
+### Portal email
+
+`src/lib/portal/email.ts` sends through Resend from the blacklinemethod.com root domain, in the same dark branded layout as the consult email: invites, password links, "your coach replied", "a check-in is waiting" (to that client's coach only), "lab results are posted", "a payment is waiting". Supabase's own mailer is not used.
+
+### Checking portal work
+
+Scripts in `.playwright-mcp/` (gitignored). They run against the real database with throwaway accounts at `@qa.blackline.test`, so always finish with the cleanup. Load `.env.local` first (`set -a; . ./.env.local; set +a`).
+
+- `portal-seed.mjs <creds.json>`: three QA admins (one owner, two coaches) and three QA clients; writes their passwords to the file you name (keep it out of the repo).
+- `admin-flow.js`, `client-flow.js`, `client-flow2.js`: the coach's and the client's whole journeys in a browser (labs, plan, onboarding, check-in with a photo, reply). `portal.js`: sign in and screenshot any pages.
+- `security-api.mjs <creds.json>` and `security-web.js <base> <creds.json>`: the role checks, against the database with each person's own session and through the site (pages by address, search, export, counts, revenue, files, forged form ids, signed out). **Both must pass after any change to policies, actions, or portal pages.**
+- `webhook-test.mjs <creds.json> <base>`: signed synthetic Stripe events against a local server started with a fake `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+- `portal-clean.mjs` (dry run) then `portal-clean.mjs --apply`: removes every QA account, record, and file. A published QA agreement has to be removed with SQL.
 
 ## Checking work
 
