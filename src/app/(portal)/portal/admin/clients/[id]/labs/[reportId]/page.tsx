@@ -47,7 +47,8 @@ export default async function LabReportPage({ params }: { params: { id: string; 
       <Panel title="Add a marker">
         <ActionForm action={addLabMarker} resetOnOk>
           <input type="hidden" name="report_id" value={report.id} />
-          <MarkerAddFields catalog={(catalog ?? []).filter((c) => !used.has(c.id))} />
+          {/* keyed on the count: the picker starts fresh after each marker is added */}
+          <MarkerAddFields key={markers.length} catalog={(catalog ?? []).filter((c) => !used.has(c.id))} />
           <TextAreaField label="Note on this marker" name="coach_note" className="[&_textarea]:min-h-[72px]" help="Optional. The client sees it beside the marker." />
           <Submit pending="Adding">Add marker</Submit>
         </ActionForm>

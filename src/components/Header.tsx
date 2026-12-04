@@ -136,6 +136,13 @@ export function Header() {
                 )
               })}
             </nav>
+            {/* Client and coach portal. A plain anchor: the portal is its own document. */}
+            <a
+              href="/portal/login"
+              className="group -mr-3 inline-flex items-center py-3 whitespace-nowrap font-sans text-[10.5px] font-medium tracking-[0.2em] uppercase text-label transition-colors duration-600 hover:text-offwhite"
+            >
+              <span className="bl-underline pb-1">Log in</span>
+            </a>
             <Button asChild size="sm">
               <Link href="/contact">request a consult</Link>
             </Button>
@@ -210,6 +217,13 @@ export function Header() {
               request a consult
             </Link>
           </Button>
+          <a
+            href="/portal/login"
+            tabIndex={menuOpen ? 0 : -1}
+            className="bl-label flex min-h-[44px] items-center justify-center text-label-strong transition-colors duration-600 hover:text-offwhite"
+          >
+            Log in
+          </a>
           <p className="bl-label text-[10px]">Dallas, Texas · By appointment · Remote and in-person</p>
         </div>
       </div>

@@ -7,9 +7,9 @@ import { dayTotals, emptyFood, emptyMeal, mealTotals, totalsText, type Food, typ
 
 const MACROS: { key: 'calories' | 'protein' | 'carbs' | 'fat'; label: string }[] = [
   { key: 'calories', label: 'kcal' },
-  { key: 'protein', label: 'Protein g' },
-  { key: 'carbs', label: 'Carbs g' },
-  { key: 'fat', label: 'Fat g' },
+  { key: 'protein', label: 'Protein' },
+  { key: 'carbs', label: 'Carbs' },
+  { key: 'fat', label: 'Fat' },
 ]
 
 const small = 'bl-label inline-flex min-h-[44px] items-center transition-colors duration-600 hover:text-offwhite'
@@ -66,7 +66,7 @@ export function MealPlanEditor({ initial }: { initial: MealPlanContent }) {
                 <Input id={`day-${d}`} value={day.name} onChange={(e) => update((draft) => void (draft[d].name = e.target.value))} />
               </div>
               <p className="blp-dim pb-3" aria-live="polite">
-                Day total: <span className="text-offwhite">{totalsText(dayTotals(day))}</span>
+                Day total: <span className="text-offwhite">{totalsText(dayTotals(day))}</span>. Protein, carbs and fat are in grams.
               </p>
             </div>
 
@@ -109,7 +109,7 @@ export function MealPlanEditor({ initial }: { initial: MealPlanContent }) {
                         <div className="mt-2 grid min-w-0 grid-cols-4 gap-x-3 lg:mt-0">
                           {MACROS.map((macro) => (
                             <div key={macro.key} className="min-w-0">
-                              <label htmlFor={`${macro.key}-${d}-${m}-${f}`} className="block truncate font-sans text-[10px] uppercase tracking-[0.14em] text-label">
+                              <label htmlFor={`${macro.key}-${d}-${m}-${f}`} className="block truncate font-sans text-[10px] uppercase tracking-[0.1em] text-label">
                                 {macro.label}
                               </label>
                               <Input

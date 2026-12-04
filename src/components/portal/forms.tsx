@@ -45,8 +45,20 @@ export function ActionForm({
 
 export function Submit({ children, pending = 'Working', ...props }: ButtonProps & { pending?: string }) {
   const status = useFormStatus()
+  // While the action runs the button stays focusable (a disabled button
+  // drops keyboard focus to the top of the page); a second press does nothing.
   return (
-    <Button type="submit" disabled={status.pending || props.disabled} aria-busy={status.pending} {...props}>
+    <Button
+      type="submit"
+      aria-busy={status.pending}
+      aria-disabled={status.pending || undefined}
+      {...props}
+      className={cn(props.className, status.pending && 'pointer-events-none opacity-60')}
+      onClick={(event) => {
+        if (status.pending) event.preventDefault()
+        else props.onClick?.(event)
+      }}
+    >
       {status.pending ? pending : children}
     </Button>
   )

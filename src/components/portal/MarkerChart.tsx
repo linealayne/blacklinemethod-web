@@ -169,17 +169,19 @@ export function MarkerChart({ name, unit, points, low, high }: { name: string; u
         </div>
       </div>
 
-      <figcaption className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1">
+      <figcaption className="mt-2 flex min-h-[20px] flex-wrap items-center gap-x-5 gap-y-1">
         {hasBand && (
           <span className="blp-dim inline-flex items-center gap-2">
             <span aria-hidden="true" className="inline-block h-3 w-5 border-y border-rule-strong/70 bg-offwhite/[0.055]" />
             Reference range
           </span>
         )}
-        <span className="blp-dim inline-flex items-center gap-2">
-          <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-tan" />
-          Outside the range
-        </span>
+        {hasBand && (
+          <span className="blp-dim inline-flex items-center gap-2">
+            <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-tan" />
+            Outside the range
+          </span>
+        )}
       </figcaption>
 
       <details className="mt-2">
